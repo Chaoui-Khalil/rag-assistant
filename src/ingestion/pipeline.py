@@ -23,7 +23,12 @@ def calculate_file_hash(file_path):
     return sha256.hexdigest()
 
 
-def ingest_pdf(pdf_path, chunk_size=500, overlap=50):
+def ingest_pdf(
+    pdf_path,
+    chunk_size=500,
+    overlap=50,
+    collection_name="machine_learning_yearning"
+):
     pdf_path = Path(pdf_path)
 
     # 1. Vérifier le fichier
@@ -38,8 +43,11 @@ def ingest_pdf(pdf_path, chunk_size=500, overlap=50):
     # 2. Calculer l'empreinte du fichier
     file_hash = calculate_file_hash(pdf_path)
 
-    # 3. Vérifier si le PDF existe déjà dans ChromaDB
-    existing_document = get_document_by_hash(file_hash)
+    # 3. Vérifier si le PDF existe déjà dans cette collection
+    existing_document = get_document_by_hash(
+        file_hash,
+        collection_name=collection_name
+    )
 
     if existing_document:
         print(f"Document déjà indexé : {pdf_path.name}")
@@ -50,10 +58,10 @@ def ingest_pdf(pdf_path, chunk_size=500, overlap=50):
             "status": "already_indexed",
             "chunks": 0,
             "stored": 0,
-            "collection_count": get_collection_count()
+            "collection_count": get_collection_count(collection_name)
         }
 
-    # 4. Extraire le texte du PDF
+    # 4. Extraire le texte
     document_id = uuid.uuid4().hex
     pages = extract_text_from_pdf(pdf_path)
 
@@ -62,7 +70,7 @@ def ingest_pdf(pdf_path, chunk_size=500, overlap=50):
             f"Aucun texte exploitable dans le PDF : {pdf_path.name}"
         )
 
-    # 5. Découper le texte en chunks
+    # 5. Créer les chunks
     chunks = create_chunks(
         pages,
         chunk_size=chunk_size,
@@ -73,13 +81,14 @@ def ingest_pdf(pdf_path, chunk_size=500, overlap=50):
     texts = [chunk["text"] for chunk in chunks]
     embeddings = generate_embeddings(texts)
 
-    # 7. Enregistrer les chunks et leurs métadonnées
+    # 7. Enregistrer dans la collection de la session
     stored_count = add_documents(
         chunks,
         embeddings,
         document_id,
         pdf_path.name,
-        file_hash
+        file_hash,
+        collection_name=collection_name
     )
 
     return {
@@ -89,29 +98,26 @@ def ingest_pdf(pdf_path, chunk_size=500, overlap=50):
         "pages": len(pages),
         "chunks": len(chunks),
         "stored": stored_count,
-        "collection_count": get_collection_count()
+        "collection_count": get_collection_count(collection_name)
     }
 
 
-
-
-def ingest_pdfs(pdf_paths, chunk_size=500, overlap=50):
-    """
-    Ingère plusieurs fichiers PDF successivement.
-
-    Chaque document possède son propre identifiant.
-    """
-
+def ingest_pdfs(
+    pdf_paths,
+    chunk_size=500,
+    overlap=50,
+    collection_name="machine_learning_yearning"
+):
     results = []
 
     for pdf_path in pdf_paths:
-
         print(f"\n--- Ingestion de {Path(pdf_path).name} ---")
 
         result = ingest_pdf(
             pdf_path,
             chunk_size=chunk_size,
-            overlap=overlap
+            overlap=overlap,
+            collection_name=collection_name
         )
 
         results.append(result)
@@ -119,9 +125,7 @@ def ingest_pdfs(pdf_paths, chunk_size=500, overlap=50):
     return results
 
 
-
 if __name__ == "__main__":
-
     pdf_path = Path("data/raw/machine-learning-yearning.pdf")
 
     results = ingest_pdf(pdf_path)

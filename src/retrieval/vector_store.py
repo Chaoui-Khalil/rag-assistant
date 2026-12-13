@@ -2,54 +2,53 @@
 import chromadb
 from pathlib import Path
 
-
-# Dossier où ChromaDB conserve les données
+# Dossier de stockage ChromaDB
 VECTORSTORE_PATH = Path("vectorstore")
 
 client = chromadb.PersistentClient(
     path=str(VECTORSTORE_PATH)
 )
 
+# Collection par défaut pour les tests locaux
 COLLECTION_NAME = "machine_learning_yearning"
 
-collection = client.get_or_create_collection(
-    name=COLLECTION_NAME,
-    metadata={"description": "Documents indexed by the RAG system"}
-)
 
-
-def reset_collection():
-    """
-    Supprime l'ancienne collection et la recrée.
-    Utile lorsqu'on change de modèle d'embeddings.
-    """
-    global collection
-
-    client.delete_collection(name=COLLECTION_NAME)
-
-    collection = client.create_collection(
-        name=COLLECTION_NAME,
+def get_collection(collection_name=COLLECTION_NAME):
+    """Récupère ou crée une collection ChromaDB."""
+    return client.get_or_create_collection(
+        name=collection_name,
         metadata={"description": "Documents indexed by the RAG system"}
     )
 
-    print("Collection ChromaDB réinitialisée avec succès.")
+
+# Collection par défaut pour conserver la compatibilité
+collection = get_collection()
 
 
-def add_documents(chunks, embeddings, document_id, source_name, file_hash):
-    """
-    Stocke les chunks d'un document avec leurs embeddings
-    et leurs métadonnées.
-    """
+def reset_collection(collection_name=COLLECTION_NAME):
+    """Réinitialise une collection."""
+    try:
+        client.delete_collection(name=collection_name)
+    except Exception:
+        pass
+
+    return get_collection(collection_name)
+
+
+def add_documents(
+    chunks, embeddings, document_id, source_name, file_hash,
+    collection_name=COLLECTION_NAME
+):
+    """Enregistre les chunks et leurs embeddings."""
+
+    current_collection = get_collection(collection_name)
 
     ids = [
         f"{document_id}_chunk_{i:03d}"
         for i in range(len(chunks))
     ]
 
-    documents = [
-        chunk["text"]
-        for chunk in chunks
-    ]
+    documents = [chunk["text"] for chunk in chunks]
 
     metadatas = [
         {
@@ -62,7 +61,7 @@ def add_documents(chunks, embeddings, document_id, source_name, file_hash):
         for chunk in chunks
     ]
 
-    collection.upsert(
+    current_collection.upsert(
         ids=ids,
         documents=documents,
         embeddings=embeddings.tolist(),
@@ -72,44 +71,25 @@ def add_documents(chunks, embeddings, document_id, source_name, file_hash):
     return len(ids)
 
 
-
-def delete_document(document_id):
-    """
-    Supprime tous les chunks appartenant à un document.
-    """
-
-    collection.delete(
-        where={"document_id": document_id}
-    )
+def delete_document(document_id, collection_name=COLLECTION_NAME):
+    current_collection = get_collection(collection_name)
+    current_collection.delete(where={"document_id": document_id})
 
 
-def get_collection_count():
-    """
-    Retourne le nombre total de chunks stockés.
-    """
-
-    return collection.count()
+def get_collection_count(collection_name=COLLECTION_NAME):
+    return get_collection(collection_name).count()
 
 
+def get_documents(collection_name=COLLECTION_NAME):
+    current_collection = get_collection(collection_name)
 
-def get_documents():
-    """
-    Retourne la liste des documents enregistrés dans ChromaDB.
-    Chaque document apparaît une seule fois.
-    """
-
-    results = collection.get(
-        include=["metadatas"]
-    )
-
+    results = current_collection.get(include=["metadatas"])
     documents = {}
 
     for metadata in results["metadatas"]:
-
         document_id = metadata["document_id"]
 
         if document_id not in documents:
-
             documents[document_id] = {
                 "document_id": document_id,
                 "source_name": metadata["source_name"],
@@ -121,13 +101,10 @@ def get_documents():
     return list(documents.values())
 
 
+def document_exists(document_id, collection_name=COLLECTION_NAME):
+    current_collection = get_collection(collection_name)
 
-def document_exists(document_id):
-    """
-    Vérifie si un document existe dans ChromaDB.
-    """
-
-    results = collection.get(
+    results = current_collection.get(
         where={"document_id": document_id},
         include=["metadatas"]
     )
@@ -135,16 +112,10 @@ def document_exists(document_id):
     return len(results["ids"]) > 0
 
 
+def get_document_by_hash(file_hash, collection_name=COLLECTION_NAME):
+    current_collection = get_collection(collection_name)
 
-def get_document_by_hash(file_hash):
-    """
-    Recherche un document à partir de son empreinte SHA-256.
-
-    Retourne les informations du document s'il existe,
-    sinon retourne None.
-    """
-
-    results = collection.get(
+    results = current_collection.get(
         where={"file_hash": file_hash},
         include=["metadatas"]
     )
@@ -161,15 +132,12 @@ def get_document_by_hash(file_hash):
     }
 
 
+def update_document_hash(
+    document_id, file_hash, collection_name=COLLECTION_NAME
+):
+    current_collection = get_collection(collection_name)
 
-
-def update_document_hash(document_id, file_hash):
-    """
-    Ajoute ou met à jour le hash SHA-256
-    dans les métadonnées de tous les chunks d'un document.
-    """
-
-    results = collection.get(
+    results = current_collection.get(
         where={"document_id": document_id},
         include=["metadatas"]
     )
@@ -183,7 +151,7 @@ def update_document_hash(document_id, file_hash):
         metadata["file_hash"] = file_hash
         updated_metadatas.append(metadata)
 
-    collection.update(
+    current_collection.update(
         ids=results["ids"],
         metadatas=updated_metadatas
     )

@@ -1,28 +1,45 @@
 
 from src.embeddings.embedder import generate_embeddings
-from src.retrieval.vector_store import collection
+from src.retrieval.vector_store import get_collection
 
 
-def retrieve(query, top_k=5, document_ids=None):
+def retrieve(
+    query,
+    top_k=5,
+    document_ids=None,
+    collection_name="machine_learning_yearning"
+):
     """
-    Recherche les chunks les plus pertinents
-    dans les documents indexés.
+    Recherche les chunks pertinents dans la collection
+    appartenant à la session de l'utilisateur.
     """
 
-    # 1. Transformer la question en embedding
+    # 1. Récupérer la collection de la session
+    collection = get_collection(collection_name)
+
+    # 2. Vérifier qu'elle contient des documents
+    if collection.count() == 0:
+        return {
+            "documents": [[]],
+            "metadatas": [[]],
+            "distances": [[]]
+        }
+
+    # 3. Transformer la question en embedding
     query_embedding = generate_embeddings([query])
 
-    # 2. Préparer les paramètres de recherche
+    # 4. Préparer la recherche
     search_params = {
         "query_embeddings": query_embedding.tolist(),
-        "n_results": top_k
+        "n_results": min(top_k, collection.count())
     }
 
-    # 3. Filtrer par documents si nécessaire
+    # 5. Filtrer par documents si nécessaire
     if document_ids is not None:
-
         if not document_ids:
-            raise ValueError("La liste des documents ne doit pas être vide.")
+            raise ValueError(
+                "La liste des documents ne doit pas être vide."
+            )
 
         search_params["where"] = {
             "document_id": {
@@ -30,14 +47,13 @@ def retrieve(query, top_k=5, document_ids=None):
             }
         }
 
-    # 4. Rechercher dans ChromaDB
+    # 6. Effectuer la recherche
     results = collection.query(
         **search_params,
         include=["documents", "metadatas", "distances"]
     )
 
-
-    # Seuil expérimental à valider
+    # 7. Filtrer selon le seuil expérimental
     DISTANCE_THRESHOLD = 26.0
 
     filtered_results = [
@@ -55,7 +71,6 @@ def retrieve(query, top_k=5, document_ids=None):
         "metadatas": [[item[1] for item in filtered_results]],
         "distances": [[item[2] for item in filtered_results]]
     }
-
 
 
 if __name__ == "__main__":
