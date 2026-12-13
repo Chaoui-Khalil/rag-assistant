@@ -1,6 +1,17 @@
 # PDF RAG Assistant
 
-A document-based AI assistant that allows users to upload PDF files and ask questions about their content. It uses **Retrieval-Augmented Generation (RAG)** to retrieve relevant passages from documents and generate grounded answers using Google's Gemini API.
+<p align="center">
+  <a href="https://rag-assistant-iykitqr3jqo6scf2wehkci.streamlit.app/">
+    <img src="https://img.shields.io/badge/🚀_LIVE_DEMO-Try_the_App-brightgreen?style=for-the-badge" alt="Live Demo"/>
+  </a>
+</p>
+
+<p align="center">
+  <strong>👉 Try the application:</strong>
+  <a href="https://rag-assistant-iykitqr3jqo6scf2wehkci.streamlit.app/">PDF RAG Assistant – Live Demo</a>
+</p>
+
+An intelligent PDF question-answering assistant powered by Retrieval-Augmented Generation (RAG), multilingual embeddings, ChromaDB, and Google Gemini.
 
 ## Features
 
